@@ -7,24 +7,29 @@ import urllib.request
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, ConfigDict
 from magic_hour import Client
 
 app = FastAPI(title="Presence AI Studio")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[\n        "https://presence-ai-studio.onrender.com",\n        "http://localhost:8000",\n        "http://127.0.0.1:8000",\n    ],
+    allow_origins=[
+        "https://presence-ai-studio.onrender.com",
+        "http://localhost:8000",
+        "http://127.0.0.1:8000",
+    ],
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 class VideoRequest(BaseModel):
-    type: str
-    prompt: str
+    model_config = ConfigDict(extra="forbid")
+    type: str = Field(pattern="^(text|image)$")
+    prompt: str = Field(min_length=1, max_length=2000)
     image_data: str | None = None
-    character_name: str | None = None
-    character_desc: str | None = None
+    character_name: str | None = Field(default=None, max_length=80)
+    character_desc: str | None = Field(default=None, max_length=1000)
 
 def get_client():
     token = os.getenv("MAGIC_HOUR_API_KEY")
@@ -149,6 +154,13 @@ def generate_video(request: VideoRequest):
     if not request.prompt.strip():
         raise HTTPException(400, "Prompt is empty")
 
+    if request.type == "image" and not request.image_data:
+        raise HTTPException(400, "Image data is required for image-to-video")
+    if request.type == "text" and request.image_data:
+        raise HTTPException(400, "Image data is only accepted for image-to-video")
+    if request.image_data and len(request.image_data) > 3 * 1024 * 1024:
+        raise HTTPException(413, "Encoded image is too large")
+
     try:
         client = get_client()
 
@@ -158,7 +170,7 @@ def generate_video(request: VideoRequest):
             result = client.v1.image_to_video.generate(
                 assets={"image_file_path": image_path},
                 end_seconds=5.0,
-                style={"prompt": request.prompt},
+                style={"prompt": request.prompt + (("\nCharacter consistency notes: " + request.character_desc) if request.character_desc else "")},
                 audio=False,
                 model="ltx-2.5",
                 name="Presence AI - " + (request.character_name or "Character"),
@@ -170,11 +182,11 @@ def generate_video(request: VideoRequest):
         else:
             result = client.v1.text_to_video.generate(
                 end_seconds=5.0,
-                style={"prompt": request.prompt},
+                style={"prompt": request.prompt + (("\nCharacter consistency notes: " + request.character_desc) if request.character_desc else "")},
                 aspect_ratio="16:9",
                 audio=False,
                 model="ltx-2.5",
-                name="Presence AI Text Video",
+                name="Presence AI - " + (request.character_name or "Text Video"),
                 resolution="480p",
                 wait_for_completion=False,
                 download_outputs=False
