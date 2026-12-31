@@ -57,10 +57,14 @@ def magic_hour_check():
         raise HTTPException(502, "Magic Hour connection failed")
 
 @app.get("/estimate-image-video")
-def estimate_image_video():
+def estimate_image_video(type: str = "image"):
     try:
+        if type not in ("image", "text"):
+            raise HTTPException(400, "Type must be image or text")
+
+        tool = "text-to-video" if type == "text" else "image-to-video"
         estimate = get_client().v1.estimate.video.list(
-            tool="image-to-video",
+            tool=tool,
             end_seconds=5.0,
             model="ltx-2.5",
             resolution="480p",
@@ -69,6 +73,7 @@ def estimate_image_video():
 
         return {
             "estimated_credits": estimate.estimated_credits,
+            "tool": tool,
             "model": "ltx-2.5",
             "resolution": "480p",
             "duration": 5
