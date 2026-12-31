@@ -14,7 +14,7 @@ app = FastAPI(title="Presence AI Studio")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[\n        "https://presence-ai-studio.onrender.com",\n        "http://localhost:8000",\n        "http://127.0.0.1:8000",\n    ],
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -79,6 +79,8 @@ def estimate_image_video(type: str = "image"):
             "duration": 5
         }
 
+    except HTTPException:
+        raise
     except Exception:
         raise HTTPException(502, "Estimate failed")
 
