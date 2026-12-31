@@ -1,6 +1,9 @@
-from fastapi import FastAPI
+import os
+
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from magic_hour import Client
 
 app = FastAPI(title="Presence AI Studio")
 
@@ -27,11 +30,27 @@ def home():
 def health():
     return {"status": "healthy"}
 
-@app.post("/generate")
-def generate_video(request: VideoRequest):
-    return {
-        "status": "received",
-        "message": "Your video request has reached Presence AI!",
-        "type": request.type,
-        "prompt": request.prompt
-    }
+@app.get("/magic-hour-check")
+def magic_hour_check():
+    token = os.getenv("MAGIC_HOUR_API_KEY")
+
+    if not token:
+        raise HTTPException(
+            status_code=500,
+            detail="Magic Hour API key is missing."
+        )
+
+    try:
+        client = Client(token=token)
+        client.v1.account.list()
+
+        return {
+            "status": "connected",
+            "message": "Magic Hour API key accepted!"
+        }
+
+    except Exception:
+        raise HTTPException(
+            status_code=502,
+            detail="Magic Hour connection failed. Check API key."
+        )
