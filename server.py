@@ -4,7 +4,8 @@ import json
 import base64
 import urllib.request
 
-from fastapi import FastAPI, HTTPException\nfrom fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from magic_hour import Client
