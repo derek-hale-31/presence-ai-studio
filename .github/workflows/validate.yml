@@ -16,3 +16,5 @@ jobs:
         run: pip install -r requirements.txt
       - name: Compile backend
         run: python -m py_compile server.py
+      - name: Validate frontend JavaScript
+        run: python scripts/validate_frontend.py
