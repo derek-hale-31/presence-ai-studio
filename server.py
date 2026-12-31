@@ -1,5 +1,8 @@
 
 import os
+import json
+import base64
+import urllib.request
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -18,6 +21,9 @@ app.add_middleware(
 class VideoRequest(BaseModel):
     type: str
     prompt: str
+    image_data: str | None = None
+    character_name: str | None = None
+    character_desc: str | None = None
 
 def get_client():
     token = os.getenv("MAGIC_HOUR_API_KEY")
@@ -41,24 +47,122 @@ def magic_hour_check():
     except Exception:
         raise HTTPException(502, "Magic Hour connection failed")
 
+@app.get("/estimate-image-video")
+def estimate_image_video():
+    try:
+        estimate = get_client().v1.estimate.video.list(
+            tool="image-to-video",
+            end_seconds=5.0,
+            model="ltx-2.5",
+            resolution="480p",
+            audio=False
+        )
+
+        return {
+            "estimated_credits": estimate.estimated_credits,
+            "model": "ltx-2.5",
+            "resolution": "480p",
+            "duration": 5
+        }
+
+    except Exception:
+        raise HTTPException(502, "Estimate failed")
+
+def upload_character_image(data_url):
+    try:
+        header, encoded = data_url.split(",", 1)
+        image_bytes = base64.b64decode(encoded, validate=True)
+
+        if len(image_bytes) > 2 * 1024 * 1024:
+            raise HTTPException(413, "Image exceeds 2 MB")
+
+        mime = header.split(";")[0].replace("data:", "")
+
+        extensions = {
+            "image/jpeg": "jpg",
+            "image/png": "png",
+            "image/webp": "webp"
+        }
+
+        extension = extensions.get(mime)
+
+        if not extension:
+            raise HTTPException(400, "Unsupported image format")
+
+        token = os.getenv("MAGIC_HOUR_API_KEY")
+
+        upload_request = urllib.request.Request(
+            "https://api.magichour.ai/v1/files/upload-urls",
+            data=json.dumps({
+                "items": [{
+                    "type": "image",
+                    "extension": extension
+                }]
+            }).encode(),
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/json"
+            },
+            method="POST"
+        )
+
+        with urllib.request.urlopen(upload_request, timeout=30) as response:
+            upload_data = json.loads(response.read())
+
+        item = upload_data["items"][0]
+
+        put_request = urllib.request.Request(
+            item["upload_url"],
+            data=image_bytes,
+            headers={"Content-Type": mime},
+            method="PUT"
+        )
+
+        with urllib.request.urlopen(put_request, timeout=60):
+            pass
+
+        return item["file_path"]
+
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(502, "Character image upload failed")
+
 @app.post("/generate")
 def generate_video(request: VideoRequest):
-    if request.type != "text":
-        raise HTTPException(400, "Text-to-video only for now")
-
     if not request.prompt.strip():
         raise HTTPException(400, "Prompt is empty")
 
     try:
-        result = get_client().v1.text_to_video.create(
-            end_seconds=5.0,
-            style={"prompt": request.prompt},
-            aspect_ratio="16:9",
-            audio=False,
-            model="ltx-2.5",
-            name="Presence AI Test",
-            resolution="480p",
-        )
+        client = get_client()
+
+        if request.image_data:
+            image_path = upload_character_image(request.image_data)
+
+            result = client.v1.image_to_video.generate(
+                assets={"image_file_path": image_path},
+                end_seconds=5.0,
+                style={"prompt": request.prompt},
+                audio=False,
+                model="ltx-2.5",
+                name="Presence AI - " + (request.character_name or "Character"),
+                resolution="480p",
+                wait_for_completion=False,
+                download_outputs=False
+            )
+
+        else:
+            result = client.v1.text_to_video.generate(
+                end_seconds=5.0,
+                style={"prompt": request.prompt},
+                aspect_ratio="16:9",
+                audio=False,
+                model="ltx-2.5",
+                name="Presence AI Text Video",
+                resolution="480p",
+                wait_for_completion=False,
+                download_outputs=False
+            )
 
         return {
             "status": "queued",
@@ -66,22 +170,27 @@ def generate_video(request: VideoRequest):
             "credits_charged": result.credits_charged
         }
 
+    except HTTPException:
+        raise
     except Exception:
         raise HTTPException(502, "Video request failed")
 
 @app.get("/video-status/{project_id}")
 def video_status(project_id: str):
     try:
-        result = get_client().v1.video_projects.check_result(
-            id=project_id,
-            wait_for_completion=False,
-            download_outputs=False
-        )
+        result = get_client().v1.video_projects.get(id=project_id)
+
+        downloads = getattr(result, "downloads", []) or []
+
+        video_url = None
+        if downloads:
+            video_url = getattr(downloads[0], "url", None)
 
         return {
             "project_id": result.id,
             "status": result.status,
-            "downloads": result.downloads
+            "video_url": video_url,
+            "credits_charged": result.credits_charged
         }
 
     except Exception:
