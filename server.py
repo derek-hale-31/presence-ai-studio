@@ -34,7 +34,15 @@ def get_client():
 
 @app.get("/")
 def home():
-    return {"app": "Presence AI Studio", "status": "online"}
+    return FileResponse("index.html", media_type="text/html")
+
+@app.get("/manifest.json")
+def manifest():
+    return FileResponse("manifest.json", media_type="application/manifest+json")
+
+@app.get("/sw.js")
+def service_worker():
+    return FileResponse("sw.js", media_type="application/javascript")
 
 @app.get("/health")
 def health():
