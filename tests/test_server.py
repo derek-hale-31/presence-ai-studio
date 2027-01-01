@@ -1,11 +1,12 @@
 import os
 import unittest
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from server import VideoRequest, auth_check, health, require_app_access, enforce_generation_rate_limit, _generation_attempts, _generation_lock
+from server import VideoRequest, auth_check, estimate_image_video, health, require_app_access, enforce_generation_rate_limit, _generation_attempts, _generation_lock
 
 
 class VideoRequestTests(unittest.TestCase):
@@ -90,6 +91,27 @@ class VideoRequestTests(unittest.TestCase):
         finally:
             with _generation_lock:
                 _generation_attempts.clear()
+
+    def test_estimate_returns_current_balance_without_creating_a_job(self):
+        fake_client = SimpleNamespace(
+            v1=SimpleNamespace(
+                estimate=SimpleNamespace(
+                    video=SimpleNamespace(
+                        list=Mock(return_value=SimpleNamespace(estimated_credits=120))
+                    )
+                ),
+                account=SimpleNamespace(
+                    list=Mock(return_value=SimpleNamespace(credits=300))
+                ),
+            )
+        )
+        with patch.dict(os.environ, {"APP_ACCESS_PASSWORD": "private-test-code"}):
+            with patch("server.get_client", return_value=fake_client):
+                result = estimate_image_video("image", "private-test-code")
+        self.assertEqual(result["estimated_credits"], 120)
+        self.assertEqual(result["credits_available"], 300)
+        fake_client.v1.estimate.video.list.assert_called_once()
+        fake_client.v1.account.list.assert_called_once()
 
 
 if __name__ == "__main__":
