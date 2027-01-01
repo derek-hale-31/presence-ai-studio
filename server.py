@@ -139,6 +139,8 @@ def magic_hour_check(x_app_password: str | None = Header(default=None)):
     try:
         get_client().v1.account.list()
         return {"status": "connected"}
+    except HTTPException:
+        raise
     except Exception:
         raise HTTPException(502, "Magic Hour connection failed")
 
@@ -321,5 +323,7 @@ def video_status(project_id: str, x_app_password: str | None = Header(default=No
             "credits_charged": result.credits_charged
         }
 
+    except HTTPException:
+        raise
     except Exception:
         raise HTTPException(502, "Status check failed")
