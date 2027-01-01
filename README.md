@@ -19,6 +19,7 @@ This repository includes `render.yaml`. Create or connect a Render Web Service u
 Required environment variable:
 
 - `MAGIC_HOUR_API_KEY`: your private Magic Hour API key. Set it in Render's Environment settings. Never put it in frontend code or commit it to GitHub.
+- `APP_ACCESS_PASSWORD`: a private studio access code that you create yourself and set in Render's Environment settings. It is required before estimate, generation, account-check, and status endpoints will work. Do not commit or share this value.
 
 The configured start command is:
 
@@ -26,7 +27,9 @@ The configured start command is:
 uvicorn server:app --host 0.0.0.0 --port $PORT
 ```
 
-Health check: `/health`
+Health check: `/health`. It reports whether the two required environment variables are configured, without exposing their values.
+
+After setting both variables in Render, open the app's **Ayarlar** page and enter the same `APP_ACCESS_PASSWORD` value as the Studio access code. The app stores this code on that device only; it is excluded from JSON backups. Until the server access code is configured, video functions remain locked by design.
 
 ## Android
 
@@ -59,10 +62,12 @@ python -m unittest discover -s tests -v
 
 ## Credit safety
 
-Credit estimates are read-only. A video job is submitted only when a user presses **Video üret** and confirms the browser prompt. The API key remains server-side.
+Credit estimates are read-only. A video job is submitted only when a user presses **Video üret** and confirms the browser prompt. The API key remains server-side. Video-related endpoints also require the separate `APP_ACCESS_PASSWORD` header. If that server secret is missing, the backend fails closed rather than leaving credit-consuming endpoints open.
 
 ## Current limitations
 
 - Storyboard and character library data are currently stored in browser local storage, not synced between devices.
 - Character images can be supplied as references for Image-to-Video. Persistent multi-shot identity locking is not yet implemented.
-- The app currently generates one 5-second clip per request. Multi-scene assembly and native Android packaging are future work.
+- The app currently generates one 5-second clip per request. Multi-scene assembly and a native Android APK are not included; Android installation uses the browser's PWA installation feature.
+- The Render environment variables must be configured by the service owner. The repository cannot set private Render secrets automatically.
+- A real Android device test is still required before calling the release fully verified.
