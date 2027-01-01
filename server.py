@@ -7,7 +7,7 @@ import hmac
 import time
 import threading
 
-from fastapi import FastAPI, HTTPException, Header
+from fastapi import FastAPI, HTTPException, Header, Request
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, ConfigDict, field_validator
@@ -124,6 +124,14 @@ def service_worker():
 @app.get("/health")
 def health():
     return setup_status()
+
+@app.get("/auth-check")
+def auth_check(x_app_password: str | None = Header(default=None)):
+    require_app_access(x_app_password)
+    status = setup_status()
+    if not status["generation_enabled"]:
+        raise HTTPException(503, "Server setup is incomplete")
+    return {"status": "authenticated", "generation_enabled": True}
 
 @app.get("/magic-hour-check")
 def magic_hour_check(x_app_password: str | None = Header(default=None)):
