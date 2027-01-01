@@ -45,6 +45,18 @@ The app shell and storyboard/character/project metadata are stored locally in th
 - `POST /generate` - submits a video generation job
 - `GET /video-status/{project_id}` - checks job status
 
+## Validation
+
+The GitHub Actions workflow checks Python syntax, validates the inline frontend JavaScript with Node.js, and runs backend request-schema tests with Python's built-in `unittest` runner.
+
+Run the checks locally with:
+
+```bash
+python -m py_compile server.py
+python scripts/validate_frontend.py
+python -m unittest discover -s tests -v
+```
+
 ## Credit safety
 
 Credit estimates are read-only. A video job is submitted only when a user presses **Video üret** and confirms the browser prompt. The API key remains server-side.
