@@ -4,6 +4,8 @@ import json
 import base64
 import urllib.request
 import hmac
+import time
+import threading
 
 from fastapi import FastAPI, HTTPException, Header
 from fastapi.responses import FileResponse
@@ -12,6 +14,49 @@ from pydantic import BaseModel, Field, ConfigDict, field_validator
 from magic_hour import Client
 
 app = FastAPI(title="Presence AI Studio")
+
+@app.middleware("http")
+async def add_security_headers(request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; "
+        "script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+        "connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+    )
+    if request.url.scheme == "https":
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return response
+
+
+_GENERATION_WINDOW_SECONDS = 300
+_GENERATION_LIMIT = 5
+_generation_attempts = {}
+_generation_lock = threading.Lock()
+
+
+def enforce_generation_rate_limit(client_ip: str):
+    now = time.monotonic()
+    with _generation_lock:
+        recent = [
+            stamp for stamp in _generation_attempts.get(client_ip, [])
+            if now - stamp < _GENERATION_WINDOW_SECONDS
+        ]
+        if len(recent) >= _GENERATION_LIMIT:
+            retry_after = max(1, int(_GENERATION_WINDOW_SECONDS - (now - recent[0])))
+            _generation_attempts[client_ip] = recent
+            raise HTTPException(
+                status_code=429,
+                detail="Too many video requests. Please try again later.",
+                headers={"Retry-After": str(retry_after)},
+            )
+        recent.append(now)
+        _generation_attempts[client_ip] = recent
+
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -49,8 +94,8 @@ def get_client():
 
 def require_app_access(password: str | None):
     expected = os.getenv("APP_ACCESS_PASSWORD")
-    if not expected:
-        raise HTTPException(503, "Video features are locked until APP_ACCESS_PASSWORD is configured on the server")
+    if not expected or len(expected) < 12:
+        raise HTTPException(503, "Video features are locked until APP_ACCESS_PASSWORD is configured with at least 12 characters")
     if not password or not hmac.compare_digest(password, expected):
         raise HTTPException(401, "Studio access code is missing or incorrect")
 
@@ -59,8 +104,9 @@ def setup_status():
     missing = []
     if not os.getenv("MAGIC_HOUR_API_KEY"):
         missing.append("MAGIC_HOUR_API_KEY")
-    if not os.getenv("APP_ACCESS_PASSWORD"):
-        missing.append("APP_ACCESS_PASSWORD")
+    access_password = os.getenv("APP_ACCESS_PASSWORD", "")
+    if len(access_password) < 12:
+        missing.append("APP_ACCESS_PASSWORD (minimum 12 characters)")
     return {"status": "healthy", "generation_enabled": not missing, "setup_required": missing}
 
 @app.get("/")
@@ -186,8 +232,14 @@ def upload_character_image(data_url):
         raise HTTPException(502, "Character image upload failed")
 
 @app.post("/generate")
-def generate_video(request: VideoRequest, x_app_password: str | None = Header(default=None)):
+def generate_video(
+    request: VideoRequest,
+    http_request: Request,
+    x_app_password: str | None = Header(default=None),
+):
     require_app_access(x_app_password)
+    client_ip = http_request.client.host if http_request.client else "unknown"
+    enforce_generation_rate_limit(client_ip)
     if not request.prompt.strip():
         raise HTTPException(400, "Prompt is empty")
 
