@@ -18,3 +18,5 @@ jobs:
         run: python -m py_compile server.py
       - name: Validate frontend JavaScript
         run: python scripts/validate_frontend.py
+      - name: Run backend tests
+        run: python -m unittest discover -s tests -v
