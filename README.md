@@ -19,7 +19,7 @@ This repository includes `render.yaml`. Create or connect a Render Web Service u
 Required environment variable:
 
 - `MAGIC_HOUR_API_KEY`: your private Magic Hour API key. Set it in Render's Environment settings. Never put it in frontend code or commit it to GitHub.
-- `APP_ACCESS_PASSWORD`: a private studio access code that you create yourself and set in Render's Environment settings. It is required before estimate, generation, account-check, and status endpoints will work. Do not commit or share this value.
+- `APP_ACCESS_PASSWORD`: a private studio access code of at least 12 characters that you create yourself and set in Render's Environment settings. It is required before estimate, generation, account-check, and status endpoints will work. Do not commit or share this value.
 
 The configured start command is:
 
@@ -29,7 +29,9 @@ uvicorn server:app --host 0.0.0.0 --port $PORT
 
 Health check: `/health`. It reports whether the two required environment variables are configured, without exposing their values.
 
-After setting both variables in Render, open the app's **Ayarlar** page and enter the same `APP_ACCESS_PASSWORD` value as the Studio access code. The app stores this code on that device only; it is excluded from JSON backups. Until the server access code is configured, video functions remain locked by design.
+After setting both variables in Render, open the app's **Ayarlar** page and enter the same `APP_ACCESS_PASSWORD` value as the Studio access code. The app checks the code through `/auth-check`, stores it on that device only, and excludes it from JSON backups. Until the server access code is configured, video functions remain locked by design.
+
+For an existing Render service, add the new `APP_ACCESS_PASSWORD` variable manually in the service's Environment settings. Render's `sync: false` Blueprint variables are prompted during initial service creation; subsequent Blueprint updates do not prompt again. The value is never committed to this repository.
 
 ## Android
 
@@ -42,7 +44,8 @@ The app shell and storyboard/character/project metadata are stored locally in th
 ## API routes
 
 - `GET /` - web application
-- `GET /health` - health check
+- `GET /health` - health and required-server-configuration status
+- `GET /auth-check` - verifies the supplied studio access code
 - `GET /magic-hour-check` - verifies the Magic Hour account connection
 - `GET /estimate-image-video?type=image|text` - estimates a 5-second 480p LTX-2.5 job
 - `POST /generate` - submits a video generation job
@@ -62,7 +65,7 @@ python -m unittest discover -s tests -v
 
 ## Credit safety
 
-Credit estimates are read-only. A video job is submitted only when a user presses **Video üret** and confirms the browser prompt. The API key remains server-side. Video-related endpoints also require the separate `APP_ACCESS_PASSWORD` header. If that server secret is missing, the backend fails closed rather than leaving credit-consuming endpoints open.
+Credit estimates are read-only. A video job is submitted only when a user presses **Video üret** and confirms the browser prompt. The API key remains server-side. Video-related endpoints also require the separate `APP_ACCESS_PASSWORD` header. If that server secret is missing, the backend fails closed rather than leaving credit-consuming endpoints open. The backend also applies security headers and a basic per-process cap of five generation attempts per client IP in five minutes. This in-memory limit is a supplementary guard, not a replacement for account-level protection or a distributed rate limiter.
 
 ## Current limitations
 
