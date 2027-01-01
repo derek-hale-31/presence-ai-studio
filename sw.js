@@ -1,5 +1,5 @@
-const CACHE = "presence-ai-v3";
-const CORE_ASSETS = ["/", "/manifest.json", "/icon.svg"];
+const CACHE = "presence-ai-v4";
+const CORE_ASSETS = ["/", "/manifest.json", "/icon.svg", "/icon-192.png", "/icon-512.png"];
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(CORE_ASSETS)));
