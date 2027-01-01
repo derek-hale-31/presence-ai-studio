@@ -58,7 +58,7 @@ for size, dimensions in icon_sizes.items():
     if not icon_path.is_file():
         raise SystemExit(f"Manifest icon file does not exist: {icon_path}")
     data = icon_path.read_bytes()
-    if not data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+    if not data.startswith(bytes([137, 80, 78, 71, 13, 10, 26, 10])):
         raise SystemExit(f"Invalid PNG signature: {icon_path}")
     actual_dimensions = struct.unpack(">II", data[16:24])
     if actual_dimensions != dimensions:
