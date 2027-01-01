@@ -1,4 +1,5 @@
 from html.parser import HTMLParser
+import json
 from pathlib import Path
 import subprocess
 import tempfile
@@ -37,4 +38,6 @@ with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8") as tmp:
     tmp.write("\n".join(parser.parts))
     tmp.flush()
     subprocess.run(["node", "--check", tmp.name], check=True)
-print("Frontend JavaScript syntax OK")
+subprocess.run(["node", "--check", "sw.js"], check=True)
+json.loads(Path("manifest.json").read_text(encoding="utf-8"))
+print("Frontend JavaScript, service worker, and web manifest validation OK")
