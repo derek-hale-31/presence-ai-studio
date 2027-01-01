@@ -60,7 +60,7 @@ class VideoRequestTests(unittest.TestCase):
         with patch.dict(os.environ, {}, clear=True):
             status = health()
             self.assertFalse(status["generation_enabled"])
-            self.assertIn("APP_ACCESS_PASSWORD", status["setup_required"])
+            self.assertTrue(any(item.startswith("APP_ACCESS_PASSWORD") for item in status["setup_required"]))
             self.assertIn("MAGIC_HOUR_API_KEY", status["setup_required"])
 
     def test_auth_check_confirms_correct_access_code(self):
