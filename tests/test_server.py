@@ -5,7 +5,7 @@ from unittest.mock import patch
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from server import VideoRequest, health, require_app_access
+from server import VideoRequest, auth_check, health, require_app_access, enforce_generation_rate_limit, _generation_attempts, _generation_lock
 
 
 class VideoRequestTests(unittest.TestCase):
@@ -62,6 +62,34 @@ class VideoRequestTests(unittest.TestCase):
             self.assertFalse(status["generation_enabled"])
             self.assertIn("APP_ACCESS_PASSWORD", status["setup_required"])
             self.assertIn("MAGIC_HOUR_API_KEY", status["setup_required"])
+
+    def test_auth_check_confirms_correct_access_code(self):
+        env = {"APP_ACCESS_PASSWORD": "private-test-code", "MAGIC_HOUR_API_KEY": "not-used-in-this-test"}
+        with patch.dict(os.environ, env):
+            self.assertEqual(
+                auth_check("private-test-code"),
+                {"status": "authenticated", "generation_enabled": True},
+            )
+
+    def test_auth_check_rejects_incorrect_access_code(self):
+        with patch.dict(os.environ, {"APP_ACCESS_PASSWORD": "private-test-code", "MAGIC_HOUR_API_KEY": "not-used"}):
+            with self.assertRaises(HTTPException) as caught:
+                auth_check("wrong-code")
+            self.assertEqual(caught.exception.status_code, 401)
+
+    def test_generation_rate_limit_blocks_sixth_request(self):
+        with _generation_lock:
+            _generation_attempts.clear()
+        try:
+            for _ in range(5):
+                enforce_generation_rate_limit("test-client-ip")
+            with self.assertRaises(HTTPException) as caught:
+                enforce_generation_rate_limit("test-client-ip")
+            self.assertEqual(caught.exception.status_code, 429)
+            self.assertIn("Retry-After", caught.exception.headers)
+        finally:
+            with _generation_lock:
+                _generation_attempts.clear()
 
 
 if __name__ == "__main__":
