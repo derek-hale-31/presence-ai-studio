@@ -35,7 +35,10 @@ class VideoRequestTests(unittest.TestCase):
             VideoRequest(type="text", prompt="x" * 2001)
 
     def test_health_endpoint(self):
-        self.assertEqual(health(), {"status": "healthy"})
+        status = health()
+        self.assertEqual(status["status"], "healthy")
+        self.assertIn("generation_enabled", status)
+        self.assertIn("setup_required", status)
 
     def test_access_code_accepts_correct_secret(self):
         with patch.dict(os.environ, {"APP_ACCESS_PASSWORD": "private-test-code"}):
