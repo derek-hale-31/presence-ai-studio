@@ -22,7 +22,7 @@ self.addEventListener("fetch", event => {
   if (url.origin !== self.location.origin) return;
 
   // Never cache API responses, especially generation status and account data.
-  if (/^\/(health|magic-hour-check|estimate-image-video|video-status)(\/|$)/.test(url.pathname)) return;
+  if (/^\/(health|auth-check|magic-hour-check|estimate-image-video|video-status)(\/|$)/.test(url.pathname)) return;
 
   if (request.mode === "navigate") {
     event.respondWith(
@@ -39,7 +39,7 @@ self.addEventListener("fetch", event => {
     return;
   }
 
-  if (["/manifest.json", "/icon.svg"].includes(url.pathname)) {
+  if (["/manifest.json", "/icon.svg", "/icon-192.png", "/icon-512.png"].includes(url.pathname)) {
     event.respondWith(
       caches.match(request).then(cached => cached || fetch(request).then(response => {
         if (response.ok) caches.open(CACHE).then(cache => cache.put(request, response.clone()));
