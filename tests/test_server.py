@@ -1,7 +1,11 @@
+import os
 import unittest
+from unittest.mock import patch
+
+from fastapi import HTTPException
 from pydantic import ValidationError
 
-from server import VideoRequest, health
+from server import VideoRequest, health, require_app_access
 
 
 class VideoRequestTests(unittest.TestCase):
@@ -32,6 +36,29 @@ class VideoRequestTests(unittest.TestCase):
 
     def test_health_endpoint(self):
         self.assertEqual(health(), {"status": "healthy"})
+
+    def test_access_code_accepts_correct_secret(self):
+        with patch.dict(os.environ, {"APP_ACCESS_PASSWORD": "private-test-code"}):
+            require_app_access("private-test-code")
+
+    def test_access_code_rejects_wrong_secret(self):
+        with patch.dict(os.environ, {"APP_ACCESS_PASSWORD": "private-test-code"}):
+            with self.assertRaises(HTTPException) as caught:
+                require_app_access("wrong-code")
+            self.assertEqual(caught.exception.status_code, 401)
+
+    def test_access_code_fails_closed_when_server_secret_is_missing(self):
+        with patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises(HTTPException) as caught:
+                require_app_access("anything")
+            self.assertEqual(caught.exception.status_code, 503)
+
+    def test_health_reports_missing_server_configuration(self):
+        with patch.dict(os.environ, {}, clear=True):
+            status = health()
+            self.assertFalse(status["generation_enabled"])
+            self.assertIn("APP_ACCESS_PASSWORD", status["setup_required"])
+            self.assertIn("MAGIC_HOUR_API_KEY", status["setup_required"])
 
 
 if __name__ == "__main__":
