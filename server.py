@@ -152,16 +152,19 @@ def estimate_image_video(type: str = "image", x_app_password: str | None = Heade
             raise HTTPException(400, "Type must be image or text")
 
         tool = "text-to-video" if type == "text" else "image-to-video"
-        estimate = get_client().v1.estimate.video.list(
+        client = get_client()
+        estimate = client.v1.estimate.video.list(
             tool=tool,
             end_seconds=5.0,
             model="ltx-2.5",
             resolution="480p",
             audio=False
         )
+        account = client.v1.account.list()
 
         return {
             "estimated_credits": estimate.estimated_credits,
+            "credits_available": getattr(account, "credits", None),
             "tool": tool,
             "model": "ltx-2.5",
             "resolution": "480p",
