@@ -3,8 +3,9 @@ import os
 import json
 import base64
 import urllib.request
+import hmac
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Header
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, ConfigDict, field_validator
@@ -20,7 +21,7 @@ app.add_middleware(
         "http://127.0.0.1:8000",
     ],
     allow_methods=["*"],
-    allow_headers=["*"],
+    allow_headers=["Content-Type", "X-App-Password"],
 )
 
 class VideoRequest(BaseModel):
@@ -42,8 +43,25 @@ class VideoRequest(BaseModel):
 def get_client():
     token = os.getenv("MAGIC_HOUR_API_KEY")
     if not token:
-        raise HTTPException(500, "API key missing")
+        raise HTTPException(503, "Server setup incomplete: MAGIC_HOUR_API_KEY is missing")
     return Client(token=token)
+
+
+def require_app_access(password: str | None):
+    expected = os.getenv("APP_ACCESS_PASSWORD")
+    if not expected:
+        raise HTTPException(503, "Video features are locked until APP_ACCESS_PASSWORD is configured on the server")
+    if not password or not hmac.compare_digest(password, expected):
+        raise HTTPException(401, "Studio access code is missing or incorrect")
+
+
+def setup_status():
+    missing = []
+    if not os.getenv("MAGIC_HOUR_API_KEY"):
+        missing.append("MAGIC_HOUR_API_KEY")
+    if not os.getenv("APP_ACCESS_PASSWORD"):
+        missing.append("APP_ACCESS_PASSWORD")
+    return {"status": "healthy", "generation_enabled": not missing, "setup_required": missing}
 
 @app.get("/")
 def home():
@@ -59,10 +77,11 @@ def service_worker():
 
 @app.get("/health")
 def health():
-    return {"status": "healthy"}
+    return setup_status()
 
 @app.get("/magic-hour-check")
-def magic_hour_check():
+def magic_hour_check(x_app_password: str | None = Header(default=None)):
+    require_app_access(x_app_password)
     try:
         get_client().v1.account.list()
         return {"status": "connected"}
@@ -70,7 +89,8 @@ def magic_hour_check():
         raise HTTPException(502, "Magic Hour connection failed")
 
 @app.get("/estimate-image-video")
-def estimate_image_video(type: str = "image"):
+def estimate_image_video(type: str = "image", x_app_password: str | None = Header(default=None)):
+    require_app_access(x_app_password)
     try:
         if type not in ("image", "text"):
             raise HTTPException(400, "Type must be image or text")
@@ -166,7 +186,8 @@ def upload_character_image(data_url):
         raise HTTPException(502, "Character image upload failed")
 
 @app.post("/generate")
-def generate_video(request: VideoRequest):
+def generate_video(request: VideoRequest, x_app_password: str | None = Header(default=None)):
+    require_app_access(x_app_password)
     if not request.prompt.strip():
         raise HTTPException(400, "Prompt is empty")
 
@@ -220,7 +241,10 @@ def generate_video(request: VideoRequest):
         raise HTTPException(502, "Video request failed")
 
 @app.get("/video-status/{project_id}")
-def video_status(project_id: str):
+def video_status(project_id: str, x_app_password: str | None = Header(default=None)):
+    require_app_access(x_app_password)
+    if not project_id or len(project_id) > 160:
+        raise HTTPException(400, "Invalid project ID")
     try:
         result = get_client().v1.video_projects.get(id=project_id)
 
