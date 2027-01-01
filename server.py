@@ -7,7 +7,7 @@ import urllib.request
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, field_validator
 from magic_hour import Client
 
 app = FastAPI(title="Presence AI Studio")
@@ -30,6 +30,14 @@ class VideoRequest(BaseModel):
     image_data: str | None = None
     character_name: str | None = Field(default=None, max_length=80)
     character_desc: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("prompt")
+    @classmethod
+    def prompt_must_contain_text(cls, value):
+        value = value.strip()
+        if not value:
+            raise ValueError("Prompt cannot be blank")
+        return value
 
 def get_client():
     token = os.getenv("MAGIC_HOUR_API_KEY")
@@ -98,6 +106,14 @@ def upload_character_image(data_url):
             raise HTTPException(413, "Image exceeds 2 MB")
 
         mime = header.split(";")[0].replace("data:", "")
+
+        signatures = {
+            "image/jpeg": image_bytes.startswith(bytes([255, 216, 255])),
+            "image/png": image_bytes.startswith(bytes([137, 80, 78, 71, 13, 10, 26, 10])),
+            "image/webp": image_bytes.startswith(b"RIFF") and image_bytes[8:12] == b"WEBP",
+        }
+        if not signatures.get(mime, False):
+            raise HTTPException(400, "Image content does not match its declared format")
 
         extensions = {
             "image/jpeg": "jpg",
